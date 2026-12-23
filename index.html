@@ -1,0 +1,185 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#020b16">
+<title>J.A.R.V.I.S.</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#020914;color:#8cecff;
+ font-family:Arial,sans-serif;text-align:center;
+ min-height:100vh;padding:25px 16px;
+}
+h1{letter-spacing:8px;font-size:30px;text-shadow:0 0 15px #00cfff}
+.subtitle{letter-spacing:4px;color:#438ca8;font-size:11px}
+.reactor{
+ width:230px;height:230px;margin:35px auto;
+ border-radius:50%;border:3px solid #00cfff;
+ display:flex;align-items:center;justify-content:center;
+ box-shadow:0 0 20px #00bfff,inset 0 0 25px #008cff;
+ position:relative;animation:glow 3s infinite alternate;
+}
+.reactor:before,.reactor:after{
+ content:"";position:absolute;border-radius:50%;
+ border:2px dashed #00cfff;
+ inset:13px;animation:spin 15s linear infinite;
+}
+.reactor:after{inset:30px;border-style:solid;animation:spin 10s linear infinite reverse}
+.core{font-size:23px;font-weight:bold;letter-spacing:3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{to{box-shadow:0 0 35px #00cfff,inset 0 0 35px #008cff}}
+.panel{
+ max-width:450px;margin:14px auto;padding:18px;
+ border:1px solid #087c9c;background:#061725;
+ border-radius:12px;box-shadow:0 0 12px #003d55;
+}
+button{
+ background:#06364c;color:#8cecff;border:1px solid #00cfff;
+ padding:12px 16px;margin:5px;border-radius:7px;
+ font-size:14px;cursor:pointer;
+}
+button:active{background:#087c9c}
+input{
+ width:100%;padding:12px;margin:7px 0;
+ background:#020b16;color:white;border:1px solid #087c9c;
+ border-radius:6px;
+}
+#output{color:white;min-height:35px;line-height:1.5}
+.item{padding:9px;border-bottom:1px solid #17465b;text-align:left}
+.small{font-size:11px;color:#438ca8}
+</style>
+</head>
+<body>
+
+<h1>J.A.R.V.I.S.</h1>
+<div class="subtitle">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+
+<div class="reactor">
+ <div class="core">J.A.R.V.I.S.</div>
+</div>
+
+<div class="small" id="clock">SISTEMA ATTIVO</div>
+
+<div class="panel">
+ <h3>ASSISTENTE VOCALE</h3>
+ <button onclick="speak('Buonasera. JARVIS è operativo.')">ATTIVA VOCE</button>
+ <button onclick="listen()">🎙 PARLA CON JARVIS</button>
+ <div id="output">In attesa di comandi...</div>
+</div>
+
+<div class="panel">
+ <h3>AGENDA E PROMEMORIA</h3>
+ <input id="task" placeholder="Scrivi un impegno o promemoria">
+ <button onclick="addTask()">AGGIUNGI</button>
+ <div id="tasks"></div>
+</div>
+
+<div class="panel">
+ <h3>METEO</h3>
+ <button onclick="weather()">RILEVA METEO</button>
+ <div id="weatherResult">In attesa della posizione...</div>
+</div>
+
+<div class="panel">
+ <h3>INFORMAZIONI</h3>
+ <input id="question" placeholder="Cerca un argomento">
+ <button onclick="searchInfo()">CERCA</button>
+ <div id="info"></div>
+</div>
+
+<script>
+function speak(text){
+ document.getElementById("output").textContent=text;
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+  let msg=new SpeechSynthesisUtterance(text);
+  msg.lang="it-IT";
+  msg.rate=0.9;
+  speechSynthesis.speak(msg);
+ }
+}
+
+function listen(){
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){speak("Riconoscimento vocale non disponibile in questo browser.");return}
+ const rec=new Recognition();
+ rec.lang="it-IT";
+ rec.onresult=e=>{
+  const command=e.results[0][0].transcript.toLowerCase();
+  speak("Hai detto: "+command);
+  if(command.includes("meteo"))weather();
+  else if(command.includes("ora"))speak("Sono le "+new Date().toLocaleTimeString("it-IT"));
+  else if(command.includes("agenda")||command.includes("promemoria"))speak("Puoi consultare la tua agenda qui sotto.");
+  else document.getElementById("question").value=command;
+ };
+ rec.onerror=()=>speak("Non ho capito. Riprova.");
+ rec.start();
+}
+
+function addTask(){
+ const field=document.getElementById("task");
+ if(!field.value.trim())return;
+ const tasks=JSON.parse(localStorage.getItem("jarvisTasks")||"[]");
+ tasks.push(field.value.trim());
+ localStorage.setItem("jarvisTasks",JSON.stringify(tasks));
+ field.value="";
+ showTasks();
+ speak("Promemoria aggiunto.");
+}
+
+function showTasks(){
+ const tasks=JSON.parse(localStorage.getItem("jarvisTasks")||"[]");
+ document.getElementById("tasks").innerHTML=tasks.map((t,i)=>
+ `<div class="item">${escapeHTML(t)} <button onclick="removeTask(${i})">ELIMINA</button></div>`
+ ).join("");
+}
+function escapeHTML(s){
+ return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function removeTask(i){
+ const tasks=JSON.parse(localStorage.getItem("jarvisTasks")||"[]");
+ tasks.splice(i,1);
+ localStorage.setItem("jarvisTasks",JSON.stringify(tasks));
+ showTasks();
+}
+
+async function weather(){
+ const result=document.getElementById("weatherResult");
+ result.textContent="Rilevamento posizione...";
+ if(!navigator.geolocation){result.textContent="Posizione non disponibile.";return}
+ navigator.geolocation.getCurrentPosition(async p=>{
+  try{
+   const url=`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m,apparent_temperature,weather_code&timezone=auto`;
+   const r=await fetch(url);
+   const d=await r.json();
+   result.textContent="Temperatura: "+d.current.temperature_2m+"°C · Percepita: "+d.current.apparent_temperature+"°C";
+  }catch(e){result.textContent="Errore nel recupero del meteo."}
+ },()=>result.textContent="Autorizza la posizione per usare il meteo.");
+}
+
+async function searchInfo(){
+ const q=document.getElementById("question").value.trim();
+ if(!q)return;
+ const box=document.getElementById("info");
+ box.textContent="Ricerca in corso...";
+ try{
+  const url="https://it.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(q);
+  const r=await fetch(url);
+  const d=await r.json();
+  box.textContent=d.extract||"Nessuna informazione trovata.";
+ }catch(e){box.textContent="Ricerca non disponibile. Riprova."}
+}
+
+function updateClock(){
+ document.getElementById("clock").textContent=
+ new Date().toLocaleString("it-IT");
+}
+setInterval(updateClock,1000);
+updateClock();
+showTasks();
+</script>
+</body>
+</html>
